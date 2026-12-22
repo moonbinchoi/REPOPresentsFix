@@ -3,170 +3,108 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
-using System.Reflection.Emit;
 using BepInEx;
 using BepInEx.Bootstrap;
 using BepInEx.Logging;
 using HarmonyLib;
 using Mono.Cecil;
 
-[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("E2E")]
-
 namespace REPOPresentsCompat.Preloader
 {
     /// <summary>
-    /// BepInEx 5 preloader patcher. BepInEx 5 only patches assemblies in the game's Managed folder, so REPOPresents
-    /// (a plugin) is rewritten in memory here and handed to the chainloader in place of the file on disk.
-    /// Nothing on disk is modified.
+    /// BepInEx 5 lets preloader patchers edit game assemblies only, and REPOPresents is a plugin. So this rewrites it in
+    /// memory and has the chainloader load that copy where it would have loaded the file. Nothing on disk changes.
     /// </summary>
     public static class Patcher
     {
-        const string TargetFileName = "REPOPresents.dll";
-        const string TargetAssemblyName = "REPOPresents";
+        const string PluginName = "REPOPresents";
 
         static readonly ManualLogSource Log = BepInEx.Logging.Logger.CreateLogSource("REPOPresentsCompat");
-        static readonly Dictionary<string, Assembly> PatchedByPath = new Dictionary<string, Assembly>(StringComparer.OrdinalIgnoreCase);
+        static readonly Dictionary<string, byte[]> RewrittenByPath = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
+        static readonly string CompatPath = Path.Combine(Path.GetDirectoryName(typeof(Patcher).Assembly.Location), Rewriter.CompatAssemblyName + ".dll");
 
-        // Required by the BepInEx patcher contract. No game assembly is targeted.
-        public static IEnumerable<string> TargetDLLs { get; } = Array.Empty<string>();
+        // The BepInEx patcher contract needs these two; no game assembly is patched.
+        public static IEnumerable<string> TargetDLLs => new string[0];
         public static void Patch(AssemblyDefinition assembly) { }
 
-        // Runs after BepInEx has loaded the game assemblies and before the chainloader starts.
+        /// <summary>Called by BepInEx once the game assemblies are loaded, before any plugin is.</summary>
         public static void Finish()
         {
             try
             {
-                var pending = Prepare();
-                if (pending.Count == 0) return;
-                // Hook first: if the chainloader cannot be redirected, nothing is loaded, so the original plugin
-                // loads alone instead of two copies of REPOPresents ending up in the domain.
-                HookChainloader();
-                Activate(pending);
+                foreach (var path in Directory.GetFiles(Paths.PluginPath, PluginName + ".dll", SearchOption.AllDirectories))
+                    Rewrite(Path.GetFullPath(path));
+                if (RewrittenByPath.Count > 0)
+                    new Harmony("REPOPresentsCompat").Patch(AccessTools.Method(typeof(Chainloader), nameof(Chainloader.Start)),
+                        transpiler: new HarmonyMethod(typeof(Patcher), nameof(LoadPluginsThroughPatcher)));
             }
             catch (Exception e)
             {
-                Log.LogError("REPOPresents was not patched; the original will load as before.\n" + e);
+                Log.LogError($"{PluginName} was not patched and will load as it is.\n{e}");
             }
         }
 
-        /// <summary>Rewrites every REPOPresents.dll under plugins in memory. Nothing is loaded yet.</summary>
-        internal static Dictionary<string, byte[]> Prepare()
+        static void Rewrite(string path)
         {
-            var pending = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
-            if (!File.Exists(CompatPath))
+            using (var resolver = new Resolver(Path.GetDirectoryName(path)))
+            using (var plugin = ModuleDefinition.ReadModule(path, new ReaderParameters { AssemblyResolver = resolver }))
+            using (var compat = ModuleDefinition.ReadModule(CompatPath, new ReaderParameters { AssemblyResolver = resolver }))
             {
-                Log.LogError($"{Rewriter.CompatAssemblyName}.dll is missing next to the patcher; REPOPresents will not be patched.");
-                return pending;
-            }
-            var compatVersion = AssemblyName.GetAssemblyName(CompatPath).Version;
-            foreach (var path in FindTargets())
-            {
-                var bytes = TryPatch(path, CompatPath, compatVersion);
-                if (bytes != null) pending[path] = bytes;
-            }
-            return pending;
-        }
+                resolver.Add(compat.Assembly);
+                var result = Rewriter.Rewrite(plugin, compat, resolver);
+                foreach (var change in result.Changes) Log.LogDebug(change);
 
-        internal static void Activate(Dictionary<string, byte[]> pending)
-        {
-            foreach (var kv in pending) PatchedByPath[kv.Key] = Assembly.Load(kv.Value);
-            Assembly.LoadFile(CompatPath); // so BepInEx's resolver finds it among loaded assemblies
-        }
-
-        static string CompatPath => Path.Combine(Path.GetDirectoryName(typeof(Patcher).Assembly.Location), Rewriter.CompatAssemblyName + ".dll");
-
-        static IEnumerable<string> FindTargets() =>
-            Directory.GetFiles(Paths.PluginPath, TargetFileName, SearchOption.AllDirectories).Select(Path.GetFullPath);
-
-        static byte[] TryPatch(string path, string compatPath, Version compatVersion)
-        {
-            using (var resolver = new PluginAwareResolver(Path.GetDirectoryName(path), Path.GetDirectoryName(compatPath)))
-            using (var assembly = AssemblyDefinition.ReadAssembly(path, new ReaderParameters { AssemblyResolver = resolver, InMemory = true }))
-            {
-                if (assembly.Name.Name != TargetAssemblyName) return null;
-                var result = Rewriter.Rewrite(assembly.MainModule, compatVersion, resolver);
-                switch (result.Outcome)
+                var version = plugin.Assembly.Name.Version;
+                if (result.Before.Count == 0)
+                    Log.LogInfo($"{PluginName} {version} already works with this REPOLib and game; nothing to fix.");
+                else if (result.After.Count > 0)
+                    Log.LogError($"Cannot make {PluginName} {version} work with this REPOLib and game, so it will load as it is. Still broken:\n  " + string.Join("\n  ", result.After));
+                else
                 {
-                    case RewriteOutcome.AlreadyPatched:
-                    case RewriteOutcome.NotNeeded:
-                        Log.LogInfo($"{path}: works with the installed REPOLib and game as is; leaving it untouched.");
-                        return null;
-                    case RewriteOutcome.Unsupported:
-                        Log.LogError($"{path}: this REPOPresents version ({assembly.Name.Version}) is not one REPOPresentsCompat knows how to fix. Left untouched.\n  " + string.Join("\n  ", result.After));
-                        return null;
-                    case RewriteOutcome.Failed:
-                        Log.LogError($"{path}: rewrite did not verify against the installed REPOLib and game; loading the original instead.\n  " + string.Join("\n  ", result.After));
-                        return null;
+                    RewrittenByPath[path] = result.Bytes;
+                    Log.LogInfo($"{PluginName} {version}: fixed {result.Before.Count} incompatibilities.");
                 }
-
-                Log.LogInfo($"{path}: fixed {result.Before.Count} incompatibilities with REPOLib 4.x / the current game.");
-                foreach (var c in result.Changes) Log.LogDebug("  " + c);
-                return result.Bytes;
             }
         }
 
-        // ---------- chainloader hand-off ----------
-
-        static void HookChainloader()
+        static IEnumerable<CodeInstruction> LoadPluginsThroughPatcher(IEnumerable<CodeInstruction> instructions)
         {
-            LoadFile = typeof(Assembly).GetMethod(nameof(Assembly.LoadFile), new[] { typeof(string) });
-            LoadPlugin = typeof(Patcher).GetMethod(nameof(LoadPluginAssembly));
-            var start = AccessTools.Method(typeof(Chainloader), nameof(Chainloader.Start));
-            new Harmony("REPOPresentsCompat.Preloader").Patch(start, transpiler: new HarmonyMethod(typeof(Patcher), nameof(StartTranspiler)));
+            var code = instructions.ToList();
+            var loadFile = AccessTools.Method(typeof(Assembly), nameof(Assembly.LoadFile), new[] { typeof(string) });
+            // Single: with none or several, this is not a chainloader this patcher knows, and Finish reports it.
+            code.Single(i => i.Calls(loadFile)).operand = AccessTools.Method(typeof(Patcher), nameof(LoadPlugin));
+            return code;
         }
 
-        static MethodInfo LoadFile, LoadPlugin;
-
-        static IEnumerable<CodeInstruction> StartTranspiler(IEnumerable<CodeInstruction> instructions)
+        static Assembly LoadPlugin(string path)
         {
-            int replaced = 0;
-            foreach (var ins in instructions)
+            if (!RewrittenByPath.TryGetValue(Path.GetFullPath(path), out var bytes)) return Assembly.LoadFile(path);
+            Assembly.LoadFile(CompatPath); // BepInEx resolves references by name among the loaded assemblies first
+            return Assembly.Load(bytes);
+        }
+
+        /// <summary>Looks where the plugin will find its references at run time: its own folder, BepInEx, the game, other plugins.</summary>
+        sealed class Resolver : DefaultAssemblyResolver
+        {
+            readonly ILookup<string, string> plugins = Directory.GetFiles(Paths.PluginPath, "*.dll", SearchOption.AllDirectories)
+                .ToLookup(Path.GetFileNameWithoutExtension, StringComparer.OrdinalIgnoreCase);
+
+            public Resolver(string pluginFolder)
             {
-                if (ins.opcode == OpCodes.Call && ins.operand is MethodInfo m && m == LoadFile) { ins.operand = LoadPlugin; replaced++; }
-                yield return ins;
+                foreach (var folder in GetSearchDirectories()) RemoveSearchDirectory(folder);
+                foreach (var folder in new[] { pluginFolder, Paths.BepInExAssemblyDirectory, Paths.ManagedPath }) AddSearchDirectory(folder);
             }
-            if (replaced != 1)
-                throw new InvalidOperationException($"Expected one plugin Assembly.LoadFile call in Chainloader.Start, found {replaced}; this BepInEx version is not supported.");
-        }
 
-        /// <summary>Called by the chainloader in place of Assembly.LoadFile for every plugin DLL.</summary>
-        public static Assembly LoadPluginAssembly(string path) =>
-            PatchedByPath.TryGetValue(Path.GetFullPath(path), out var patched) ? patched : Assembly.LoadFile(path);
-
-        // ---------- resolution ----------
-
-        /// <summary>Resolves from the plugin's own folder, the patcher folder, BepInEx core, Managed, then anywhere under plugins.</summary>
-        sealed class PluginAwareResolver : DefaultAssemblyResolver
-        {
-            Dictionary<string, string> pluginDlls;
-
-            public PluginAwareResolver(params string[] firstDirs)
-            {
-                foreach (var d in GetSearchDirectories()) RemoveSearchDirectory(d);
-                foreach (var d in firstDirs.Concat(new[] { Paths.BepInExAssemblyDirectory, Paths.ManagedPath })) AddSearchDirectory(d);
-            }
+            public void Add(AssemblyDefinition assembly) => RegisterAssembly(assembly);
 
             public override AssemblyDefinition Resolve(AssemblyNameReference name)
             {
                 try { return base.Resolve(name); }
-                catch (AssemblyResolutionException)
+                catch (AssemblyResolutionException) when (plugins.Contains(name.Name))
                 {
-                    if (pluginDlls == null)
-                    {
-                        pluginDlls = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-                        foreach (var f in Directory.GetFiles(Paths.PluginPath, "*.dll", SearchOption.AllDirectories))
-                        {
-                            var key = Path.GetFileNameWithoutExtension(f);
-                            if (!pluginDlls.ContainsKey(key)) pluginDlls[key] = f;
-                        }
-                    }
-                    if (pluginDlls.TryGetValue(name.Name, out var file))
-                    {
-                        var def = AssemblyDefinition.ReadAssembly(file, new ReaderParameters { AssemblyResolver = this });
-                        RegisterAssembly(def);
-                        return def;
-                    }
-                    throw;
+                    var assembly = AssemblyDefinition.ReadAssembly(plugins[name.Name].First(), new ReaderParameters { AssemblyResolver = this });
+                    RegisterAssembly(assembly);
+                    return assembly;
                 }
             }
         }

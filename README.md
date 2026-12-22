@@ -27,3 +27,7 @@ Then, with the .NET 8 SDK:
 ```
 
 The version comes from `package/manifest.json`.
+
+## License
+
+[MIT](LICENSE). It covers this project's own code only, not REPOPresents, which is by dig and states no license.

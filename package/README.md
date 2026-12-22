@@ -53,3 +53,7 @@ It works when the log shows `[Info   :REPOPresentsFix] REPOPresents 1.3.0.0: fix
 ## Credits
 
 REPOPresents and all of its content are by dig. The stand-ins follow the interface of [REPOLib](https://github.com/ZehsTeam/REPOLib) 1.x by Zehs (MIT). This is an unofficial compatibility package, not affiliated with either of them or with semiwork.
+
+## License
+
+MIT, for this package's own code only. REPOPresents is by dig and states no license.

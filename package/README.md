@@ -12,10 +12,9 @@ Install it next to REPOPresents. This package holds no code or assets from REPOP
 
 ## Beta: what has and hasn't been tested
 
-**Multiplayer has not been tested yet.** Playing a level in the real game hasn't been confirmed yet either.
+**Multiplayer with other players has not been tested yet.**
 
-* Seen in the real game (R.E.P.O. v0.5.4, REPOLib 4.5.2): all 21 breaks are fixed at start-up, and all 7 presents are registered and added to the level pools.
-* Tested outside the game only, in single player: choosing, spawning and opening presents, the "spawn random valuable" outcome and the test command.
+Confirmed in the real game (R.E.P.O. v0.5.4, REPOLib 4.5.2) by a host playing alone: all 7 presents spawn in a level. The five ordinary ones leave a valuable when broken, and the chance and monster presents take effect.
 
 If something goes wrong, `BepInEx/LogOutput.log` shows it.
 
@@ -33,7 +32,7 @@ REPOPresents was built for REPOLib 1.x and an older R.E.P.O. Since then valuable
 | Chat lines, monster present sounds, breaking a valuable and hurting a player fail | the game's functions gained optional parameters |
 | The `testchanceentry`, `testchance` and `tce` debug commands are missing | REPOLib's command attributes were removed |
 
-It also moves the delayed half of the test command to Unity's main thread.
+It also moves the delayed half of the test command to Unity's main thread. The command spawns a chance present and removes it again without an effect: it doesn't break the present first, and REPOPresents only rolls an effect for a broken one.
 
 ## How it works
 

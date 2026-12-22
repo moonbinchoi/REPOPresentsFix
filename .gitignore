@@ -1,0 +1,8 @@
+refs
+deps/
+out/
+bin/
+obj/
+*.dll
+*.zip
+*.nupkg

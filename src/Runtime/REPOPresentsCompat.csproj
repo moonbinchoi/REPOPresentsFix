@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <AssemblyName>REPOPresentsCompat</AssemblyName>
+    <RootNamespace>REPOPresentsCompat</RootNamespace>
+    <Version>1.0.0</Version>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Build-time references only; none of these are shipped. REPOPresents.dll here is a publicized copy. -->
+    <Reference Include="/home/user/buildrefs/*.dll" Exclude="/home/user/buildrefs/netstandard.dll"><Private>false</Private></Reference>
+  </ItemGroup>
+</Project>

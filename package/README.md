@@ -10,6 +10,15 @@ MissingMethodException: Method not found: void REPOLib.Modules.Valuables.Registe
 
 Install it next to REPOPresents. This package holds no code or assets from REPOPresents, so the original mod has to be installed too, and nothing of it is replaced on disk.
 
+## Beta: what has and hasn't been tested
+
+**Multiplayer has not been tested yet.** Playing a level in the real game hasn't been confirmed yet either.
+
+* Seen in the real game (R.E.P.O. v0.5.4, REPOLib 4.5.2): all 21 breaks are fixed at start-up, and all 7 presents are registered and added to the level pools.
+* Tested outside the game only, in single player: choosing, spawning and opening presents, the "spawn random valuable" outcome and the test command.
+
+If something goes wrong, `BepInEx/LogOutput.log` shows it.
+
 ## What it fixes
 
 REPOPresents was built for REPOLib 1.x and an older R.E.P.O. Since then valuables are identified by `PrefabRef` instead of `GameObject`, and several functions were removed or changed. The patcher finds 21 such breaks in REPOPresents 1.3.0:

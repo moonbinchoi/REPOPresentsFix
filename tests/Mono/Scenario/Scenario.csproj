@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <DebugType>none</DebugType>
+    <Refs Condition="'$(Refs)' == ''">$(MSBuildThisFileDirectory)../../../refs</Refs>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../FakeUnity/FakeUnity.csproj" />
+    <Reference Include="$(Refs)/REPOLib.dll;$(Refs)/Assembly-CSharp.dll;$(Refs)/BepInEx.dll;$(Refs)/0Harmony.dll;$(Refs)/UnityEngine*.dll;$(Refs)/Photon*.dll" Private="false" />
+  </ItemGroup>
+</Project>

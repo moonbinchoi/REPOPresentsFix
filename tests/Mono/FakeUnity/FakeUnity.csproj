@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <DebugType>none</DebugType>
+    <Refs Condition="'$(Refs)' == ''">$(MSBuildThisFileDirectory)../../../refs</Refs>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="$(Refs)/UnityEngine.CoreModule.dll;$(Refs)/UnityEngine.AssetBundleModule.dll" Private="false" />
+  </ItemGroup>
+</Project>

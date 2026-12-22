@@ -13,12 +13,12 @@ using UnityEngine;
 //   reading <game type>.<field>            ->  Game_<type>.<field>(instance)
 //   harmony.PatchAll(typeof(P)), where P targets a removed <game type>.<Method>  ->  Game_<type>.PatchAll_<Method>(harmony, P)
 // Nothing here knows about the plugin that calls it.
-namespace REPOPresentsCompat.Legacy
+namespace REPOPresentsFix.Legacy
 {
     /// <summary>The old APIs pass prefabs as GameObjects; the new ones need the PrefabRef that a prefab was loaded through.</summary>
     static class Prefabs
     {
-        internal static readonly ManualLogSource Log = BepInEx.Logging.Logger.CreateLogSource("REPOPresentsCompat");
+        internal static readonly ManualLogSource Log = BepInEx.Logging.Logger.CreateLogSource("REPOPresentsFix");
 
         static readonly Dictionary<GameObject, PrefabRef> Refs = new Dictionary<GameObject, PrefabRef>();
 

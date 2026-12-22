@@ -1,4 +1,4 @@
-# REPOPresentsCompat
+# REPOPresentsFix
 
 Makes [REPOPresents](https://thunderstore.io/c/repo/p/dig/REPOPresents/) 1.3.0 by dig work with REPOLib 4.x and the current R.E.P.O.
 
@@ -28,13 +28,13 @@ It also moves the delayed half of the test command to Unity's main thread.
 
 ## How it works
 
-* `REPOPresentsCompat.Preloader.dll` runs before plugins load. It reads your `REPOPresents.dll`, points the broken references at their stand-ins **in memory**, and has BepInEx load that copy. REPOPresents' own logic runs as its author wrote it.
-* `REPOPresentsCompat.dll` holds the stand-ins: the old REPOLib and game functions, written anew on top of today's.
+* `REPOPresentsFix.Preloader.dll` runs before plugins load. It reads your `REPOPresents.dll`, points the broken references at their stand-ins **in memory**, and has BepInEx load that copy. REPOPresents' own logic runs as its author wrote it.
+* `REPOPresentsFix.dll` holds the stand-ins: the old REPOLib and game functions, written anew on top of today's.
 * The result is checked against the REPOLib and game you have installed before it is used. If anything would still be broken, the log says what, and REPOPresents loads as it is.
 * If REPOPresents' own code fails while a level is being filled, the error is logged in full, the game's own valuable stays, and the level keeps loading.
 * If a later REPOPresents works by itself, nothing is changed.
 
-It works when the log shows `[Info   :REPOPresentsCompat] REPOPresents 1.3.0.0: fixed 21 incompatibilities.`
+It works when the log shows `[Info   :REPOPresentsFix] REPOPresents 1.3.0.0: fixed 21 incompatibilities.`
 
 ## Notes
 

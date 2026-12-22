@@ -5,7 +5,7 @@ using System.Linq;
 using Mono.Cecil;
 using Mono.Cecil.Cil;
 
-namespace REPOPresentsCompat.Preloader
+namespace REPOPresentsFix.Preloader
 {
     public sealed class RewriteResult
     {
@@ -20,18 +20,18 @@ namespace REPOPresentsCompat.Preloader
     /// <summary>
     /// Points a plugin built for REPOLib 1.x and R.E.P.O. before PrefabRef at today's APIs. Only references to other
     /// assemblies change (call targets, field reads, attributes); the plugin's own logic stays as its author wrote it.
-    /// The stand-ins are in REPOPresentsCompat.dll, see Legacy.cs for the naming convention.
+    /// The stand-ins are in REPOPresentsFix.dll, see Legacy.cs for the naming convention.
     /// Uses Cecil only, so it also runs outside the game.
     /// </summary>
     public static class Rewriter
     {
-        public const string CompatAssemblyName = "REPOPresentsCompat";
-        const string Legacy = "REPOPresentsCompat.Legacy.";
+        public const string StandInAssemblyName = "REPOPresentsFix";
+        const string Legacy = "REPOPresentsFix.Legacy.";
         const string CommandExecution = "REPOLib.Commands.CommandExecutionAttribute";
         const string CommandAlias = "REPOLib.Commands.CommandAliasAttribute";
 
-        /// <param name="compat">REPOPresentsCompat.dll, read with <paramref name="resolver"/>.</param>
-        public static RewriteResult Rewrite(ModuleDefinition module, ModuleDefinition compat, IAssemblyResolver resolver)
+        /// <param name="standIns">REPOPresentsFix.dll, read with <paramref name="resolver"/>.</param>
+        public static RewriteResult Rewrite(ModuleDefinition module, ModuleDefinition standIns, IAssemblyResolver resolver)
         {
             var result = new RewriteResult { Before = FindProblems(module) };
             if (result.Before.Count == 0) return result;
@@ -39,7 +39,7 @@ namespace REPOPresentsCompat.Preloader
             foreach (var method in module.GetTypes().SelectMany(t => t.Methods).Where(m => m.HasBody).ToList())
             {
                 foreach (var ins in method.Body.Instructions)
-                    if (FindStandIn(ins, compat) is MethodDefinition standIn)
+                    if (FindStandIn(ins, standIns) is MethodDefinition standIn)
                     {
                         result.Changes.Add($"{method.FullName}: {ins.Operand} -> {standIn.FullName}");
                         ins.OpCode = OpCodes.Call;
@@ -47,7 +47,7 @@ namespace REPOPresentsCompat.Preloader
                     }
                 PassNewOptionalArguments(method, result.Changes);
             }
-            RegisterLegacyCommands(module, compat, result.Changes);
+            RegisterLegacyCommands(module, standIns, result.Changes);
 
             // Verified on a fresh read, because an edited module still lists references it no longer uses.
             using (var stream = new MemoryStream())
@@ -57,14 +57,14 @@ namespace REPOPresentsCompat.Preloader
             }
             using (var written = ModuleDefinition.ReadModule(new MemoryStream(result.Bytes), new ReaderParameters { AssemblyResolver = resolver }))
                 result.After.AddRange(FindProblems(written));
-            result.After.AddRange(FindProblems(compat).Select(p => CompatAssemblyName + ": " + p));
+            result.After.AddRange(FindProblems(standIns).Select(p => StandInAssemblyName + ": " + p));
             return result;
         }
 
         // ---------- what is broken ----------
 
         /// <summary>
-        /// References into REPOLib, the game or REPOPresentsCompat that do not resolve, calls to REPOLib members that survive
+        /// References into REPOLib, the game or REPOPresentsFix that do not resolve, calls to REPOLib members that survive
         /// only as [Obsolete] stubs doing nothing, and Harmony patches whose target or injected parameters are gone.
         /// </summary>
         public static List<string> FindProblems(ModuleDefinition module)
@@ -95,7 +95,7 @@ namespace REPOPresentsCompat.Preloader
         }
 
         static bool IsChecked(TypeReference type) =>
-            ScopeOf(type) == "REPOLib" || ScopeOf(type) == "Assembly-CSharp" || ScopeOf(type) == CompatAssemblyName;
+            ScopeOf(type) == "REPOLib" || ScopeOf(type) == "Assembly-CSharp" || ScopeOf(type) == StandInAssemblyName;
 
         static string ScopeOf(TypeReference type)
         {
@@ -136,40 +136,40 @@ namespace REPOPresentsCompat.Preloader
 
         // ---------- stand-ins ----------
 
-        static MethodDefinition FindStandIn(Instruction ins, ModuleDefinition compat)
+        static MethodDefinition FindStandIn(Instruction ins, ModuleDefinition standIns)
         {
             if (ins.Operand is MethodReference method && (ins.OpCode == OpCodes.Call || ins.OpCode == OpCodes.Callvirt))
             {
-                if (IsBroken(method)) return Find(compat, method.DeclaringType, method.Name, method);
+                if (IsBroken(method)) return Find(standIns, method.DeclaringType, method.Name, method);
                 if (method.FullName == "System.Threading.Tasks.Task System.Threading.Tasks.Task::ContinueWith(System.Action`1<System.Threading.Tasks.Task>)")
-                    return compat.GetType(Legacy + "MainThread").Methods.Single(m => m.Name == "ContinueWith");
+                    return standIns.GetType(Legacy + "MainThread").Methods.Single(m => m.Name == "ContinueWith");
                 if (method.FullName == "System.Void HarmonyLib.Harmony::PatchAll(System.Type)")
-                    return FindPatchAll(ins, method, compat);
+                    return FindPatchAll(ins, method, standIns);
             }
             // Reads only: a write to a changed field has no stand-in and is reported as still broken.
             if (ins.Operand is FieldReference field && ins.OpCode == OpCodes.Ldfld && IsBroken(field))
-                return Find(compat, field.DeclaringType, field.Name, new MethodReference(field.Name, field.FieldType, field.DeclaringType) { HasThis = true });
+                return Find(standIns, field.DeclaringType, field.Name, new MethodReference(field.Name, field.FieldType, field.DeclaringType) { HasThis = true });
             return null;
         }
 
         /// <summary>harmony.PatchAll(typeof(P)) where the method P patches is gone. P loses its attribute, since the stand-in applies it.</summary>
-        static MethodDefinition FindPatchAll(Instruction ins, MethodReference patchAll, ModuleDefinition compat)
+        static MethodDefinition FindPatchAll(Instruction ins, MethodReference patchAll, ModuleDefinition standIns)
         {
             // typeof(P) compiles to ldtoken P, call Type.GetTypeFromHandle
             if (!(ins.Previous?.Previous?.Operand is TypeDefinition patch) || !HarmonyTarget(patch, out var target, out var name)) return null;
             if (Resolve(target)?.Methods.Any(m => m.Name == name) == true) return null;
-            var standIn = Find(compat, target, "PatchAll_" + name, patchAll);
+            var standIn = Find(standIns, target, "PatchAll_" + name, patchAll);
             if (standIn != null) patch.CustomAttributes.Remove(patch.CustomAttributes.First(a => a.AttributeType.FullName == "HarmonyLib.HarmonyPatch"));
             return standIn;
         }
 
         /// <summary>The static stand-in that takes and returns exactly what <paramref name="signature"/> does, instance first.</summary>
-        static MethodDefinition Find(ModuleDefinition compat, TypeReference oldType, string name, MethodReference signature)
+        static MethodDefinition Find(ModuleDefinition standIns, TypeReference oldType, string name, MethodReference signature)
         {
             var parameters = signature.Parameters.Select(p => p.ParameterType.FullName);
             if (signature.HasThis) parameters = new[] { signature.DeclaringType.FullName }.Concat(parameters);
             var prefix = ScopeOf(oldType) == "REPOLib" ? "REPOLib_" : "Game_";
-            return compat.GetType(Legacy + prefix + oldType.Name)?.Methods.SingleOrDefault(m =>
+            return standIns.GetType(Legacy + prefix + oldType.Name)?.Methods.SingleOrDefault(m =>
                 m.IsPublic && m.Name == name && m.ReturnType.FullName == signature.ReturnType.FullName
                 && m.Parameters.Select(p => p.ParameterType.FullName).SequenceEqual(parameters));
         }
@@ -177,11 +177,11 @@ namespace REPOPresentsCompat.Preloader
         // ---------- [CommandExecution] / [CommandAlias] ----------
 
         /// <summary>REPOLib 1.x found commands by attribute; REPOLib 4 wants them registered, so the plugin's Awake now does that first.</summary>
-        static void RegisterLegacyCommands(ModuleDefinition module, ModuleDefinition compat, List<string> changes)
+        static void RegisterLegacyCommands(ModuleDefinition module, ModuleDefinition standIns, List<string> changes)
         {
             var awake = module.GetTypes().Single(t => t.CustomAttributes.Any(a => a.AttributeType.FullName == "BepInEx.BepInPlugin"))
                 .Methods.Single(m => m.Name == "Awake");
-            var register = module.ImportReference(compat.GetType(Legacy + "REPOLib_Commands").Methods.Single(m => m.Name == "Register"));
+            var register = module.ImportReference(standIns.GetType(Legacy + "REPOLib_Commands").Methods.Single(m => m.Name == "Register"));
             var newAction = new MethodReference(".ctor", module.TypeSystem.Void, register.Parameters[0].ParameterType) { HasThis = true };
             newAction.Parameters.Add(new ParameterDefinition(module.TypeSystem.Object));
             newAction.Parameters.Add(new ParameterDefinition(module.TypeSystem.IntPtr));

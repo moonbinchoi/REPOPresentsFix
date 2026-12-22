@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>netstandard2.0</TargetFramework>
-    <AssemblyName>REPOPresentsCompat.Preloader</AssemblyName>
+    <AssemblyName>REPOPresentsFix.Preloader</AssemblyName>
     <LangVersion>latest</LangVersion>
     <DebugType>none</DebugType>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>

@@ -49,7 +49,7 @@ public static class Scenario
         return r;
     }
 
-    // expected: "fixed" with the patcher installed, "broken" for the control run without it
+    // expected: "fixed" with the patcher installed, "broken" for the control run without it, "both" with REPOPresentsCompat installed too
     public static int Run(string expected)
     {
         try { Play(expected); }
@@ -92,6 +92,8 @@ public static class Scenario
         Check("7 presents registered", NetworkPrefabs.Prefabs.Count == 7, string.Join(", ", NetworkPrefabs.Prefabs.Keys));
         Check("3 command names registered", string.Join(" ", commands.Select(c => c.Name).OrderBy(n => n)) == "tce testchance testchanceentry" && commands.All(c => c.IsDebug && c.IsEnabled()));
         Check("SpawnValuable is patched", Harmony.GetPatchInfo(AccessTools.Method(typeof(ValuableDirector), "SpawnValuable"))?.Owners.Contains("REPOPresents") == true);
+
+        if (expected == "both") return;
 
         // Unity connects a prefab's scripts to their classes by asking Mono for the assembly by name.
         Check("Mono finds the rewritten assembly by name, as it finds one loaded from a file", mono_image_loaded("REPOLib") != IntPtr.Zero && mono_image_loaded("REPOPresents") != IntPtr.Zero
@@ -201,7 +203,7 @@ public static class Scenario
         enemies.enemiesDifficulty1 = new List<EnemySetup> { Enemy("Enemy - Duck", "Apex Predator") };
         enemies.enemiesDifficulty2 = new List<EnemySetup>();
         enemies.enemiesDifficulty3 = new List<EnemySetup> { Enemy("Enemy - Head", "Headman"), Enemy("Enemy - Robe", "Robe"), Enemy("Enemy - Hunter", "Huntsman"), Enemy("Enemy - Runner", "Reaper") };
-        var find = AppDomain.CurrentDomain.GetAssemblies().Single(a => a.GetName().Name == "REPOPresentsCompat").GetType("REPOPresentsCompat.Legacy.REPOLib_Enemies").GetMethod("GetEnemyThatContainsName");
+        var find = AppDomain.CurrentDomain.GetAssemblies().Single(a => a.GetName().Name == "REPOPresentsFix").GetType("REPOPresentsFix.Legacy.REPOLib_Enemies").GetMethod("GetEnemyThatContainsName");
         string Found(string name) => ((EnemySetup)find.Invoke(null, new object[] { name }))?.name;
         Check("small enemies are found by setup name and by enemy name", Found("head") == "Enemy - Head" && Found("Robe") == "Enemy - Robe" && Found("Huntsman") == "Enemy - Hunter" && Found("Reaper") == "Enemy - Runner" && Found("nobody") == null);
 

@@ -9,7 +9,7 @@ using BepInEx.Logging;
 using HarmonyLib;
 using Mono.Cecil;
 
-namespace REPOPresentsCompat.Preloader
+namespace REPOPresentsFix.Preloader
 {
     /// <summary>
     /// BepInEx 5 lets preloader patchers edit game assemblies only, and REPOPresents is a plugin. So this rewrites it in
@@ -19,9 +19,9 @@ namespace REPOPresentsCompat.Preloader
     {
         const string PluginName = "REPOPresents";
 
-        static readonly ManualLogSource Log = BepInEx.Logging.Logger.CreateLogSource("REPOPresentsCompat");
+        static readonly ManualLogSource Log = BepInEx.Logging.Logger.CreateLogSource("REPOPresentsFix");
         static readonly Dictionary<string, byte[]> RewrittenByPath = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
-        static readonly string CompatPath = Path.Combine(Path.GetDirectoryName(typeof(Patcher).Assembly.Location), Rewriter.CompatAssemblyName + ".dll");
+        static readonly string StandInPath = Path.Combine(Path.GetDirectoryName(typeof(Patcher).Assembly.Location), Rewriter.StandInAssemblyName + ".dll");
 
         // The BepInEx patcher contract needs these two; no game assembly is patched.
         public static IEnumerable<string> TargetDLLs => new string[0];
@@ -30,12 +30,18 @@ namespace REPOPresentsCompat.Preloader
         /// <summary>Called by BepInEx once the game assemblies are loaded, before any plugin is.</summary>
         public static void Finish()
         {
+            // Two patchers taking over the same chainloader call would leave the plugin unpatched. BepInEx loads every patcher before it calls any.
+            if (AppDomain.CurrentDomain.GetAssemblies().Any(a => a.GetName().Name == "REPOPresentsCompat.Preloader"))
+            {
+                Log.LogWarning("REPOPresentsCompat, the old name of this mod, is installed too, so it does the patching. Remove it to use REPOPresentsFix.");
+                return;
+            }
             try
             {
                 foreach (var path in Directory.GetFiles(Paths.PluginPath, PluginName + ".dll", SearchOption.AllDirectories))
                     Rewrite(Path.GetFullPath(path));
                 if (RewrittenByPath.Count > 0)
-                    new Harmony("REPOPresentsCompat").Patch(AccessTools.Method(typeof(Chainloader), nameof(Chainloader.Start)),
+                    new Harmony("REPOPresentsFix").Patch(AccessTools.Method(typeof(Chainloader), nameof(Chainloader.Start)),
                         transpiler: new HarmonyMethod(typeof(Patcher), nameof(LoadPluginsThroughPatcher)));
             }
             catch (Exception e)
@@ -48,10 +54,10 @@ namespace REPOPresentsCompat.Preloader
         {
             using (var resolver = new Resolver(Path.GetDirectoryName(path)))
             using (var plugin = ModuleDefinition.ReadModule(path, new ReaderParameters { AssemblyResolver = resolver }))
-            using (var compat = ModuleDefinition.ReadModule(CompatPath, new ReaderParameters { AssemblyResolver = resolver }))
+            using (var standIns = ModuleDefinition.ReadModule(StandInPath, new ReaderParameters { AssemblyResolver = resolver }))
             {
-                resolver.Add(compat.Assembly);
-                var result = Rewriter.Rewrite(plugin, compat, resolver);
+                resolver.Add(standIns.Assembly);
+                var result = Rewriter.Rewrite(plugin, standIns, resolver);
                 foreach (var change in result.Changes) Log.LogDebug(change);
 
                 var version = plugin.Assembly.Name.Version;
@@ -79,7 +85,7 @@ namespace REPOPresentsCompat.Preloader
         static Assembly LoadPlugin(string path)
         {
             if (!RewrittenByPath.TryGetValue(Path.GetFullPath(path), out var bytes)) return Assembly.LoadFile(path);
-            Assembly.LoadFile(CompatPath); // BepInEx resolves references by name among the loaded assemblies first
+            Assembly.LoadFile(StandInPath); // BepInEx resolves references by name among the loaded assemblies first
             return Assembly.Load(bytes);
         }
 

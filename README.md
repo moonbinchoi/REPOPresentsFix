@@ -1,4 +1,4 @@
-# REPOPresentsCompat
+# REPOPresentsFix
 
 BepInEx 5 patcher that lets REPOPresents 1.3.0 run on REPOLib 4.x and the current R.E.P.O. What it does for players is in [package/README.md](package/README.md).
 
@@ -22,7 +22,7 @@ Put these in `refs/` (never committed):
 Then, with the .NET 8 SDK:
 
 ```
-./pack.sh                # out/REPOPresentsCompat-<version>.zip
+./pack.sh                # out/REPOPresentsFix-<version>.zip
 ./test.sh refs deps      # needs Mono; deps: Mono.Cecil 0.10.4 (net40), MonoMod.Utils and MonoMod.RuntimeDetour 22.1.29.1 (net35) from NuGet
 ```
 

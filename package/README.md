@@ -2,48 +2,45 @@
 
 Makes [REPOPresents](https://thunderstore.io/c/repo/p/dig/REPOPresents/) 1.3.0 by dig work with REPOLib 4.x and the current R.E.P.O.
 
-Without it, REPOPresents fails to load with:
+Without it, REPOPresents stops while loading:
 
 ```
 MissingMethodException: Method not found: void REPOLib.Modules.Valuables.RegisterValuable(UnityEngine.GameObject)
 ```
 
-Install it next to the original REPOPresents. You don't need to replace or edit any file.
+Install it next to REPOPresents. This package holds no code or assets from REPOPresents, so the original mod has to be installed too, and nothing of it is replaced on disk.
 
 ## What it fixes
 
-REPOLib 3.0 and R.E.P.O. 0.3 switched valuables from `GameObject` to `PrefabRef`, and REPOPresents 1.3.0 was built before that. This package fixes every incompatibility it finds, not only the first error:
+REPOPresents was built for REPOLib 1.x and an older R.E.P.O. Since then valuables are identified by `PrefabRef` instead of `GameObject`, and several functions were removed or changed. The patcher finds 21 such breaks in REPOPresents 1.3.0:
 
-| Area | Problem | Fix |
-|---|---|---|
-| Registering presents | `RegisterValuable` now returns `PrefabRef` | Registration ported; the returned `PrefabRef` is kept and used |
-| Presents turning into valuables at level start | `ValuableDirector.Spawn` no longer exists, so the Harmony patch failed | Re-implemented on `ValuableDirector.SpawnValuable(PrefabRef, ValuableVolume)` |
-| Opening a present | `SpawnValuable(ValuableObject)` was removed; `GetValuableByName` is now a stub that returns nothing | Ported to `SpawnValuable(PrefabRef)` |
-| Valuable pools | `LevelValuables` lists are now `List<PrefabRef>` | Ported |
-| Chance present: "spawn random valuable" | Same as above | Ported |
-| Chance present: "spawn mini enemy" | `GetEnemyThatContainsName` is now a stub that always returns null, so this outcome silently never happened | Same name matching as REPOLib 1.x, reading enemies through `PrefabRef` |
-| `testchanceentry` / `testchance` / `tce` debug command | REPOLib's command attributes were removed | Registered through REPOLib 4's `Commands.RegisterCommand`; the delayed part now runs on Unity's main thread |
-| Chat lines, enemy present sounds, breaking valuables, hurting players | Game methods gained optional parameters | Every call site passes the game's declared defaults, as a recompile would |
+| What you see in the game | What had changed |
+|---|---|
+| Presents don't exist at all | `RegisterValuable` returns a `PrefabRef` now |
+| Presents never turn into other valuables when a level starts, and debug mode does nothing | `ValuableDirector.Spawn` became `SpawnValuable` |
+| Opened presents leave nothing behind | `SpawnValuable` takes a `PrefabRef`, and looking a valuable up by name always returns nothing |
+| No replacement can be picked | the level's valuable lists hold `PrefabRef`s |
+| Chance presents: "spawn random valuable" and "spawn mini enemy" fail | the same, and looking an enemy up by name always returns nothing |
+| Chat lines, monster present sounds, breaking a valuable and hurting a player fail | the game's functions gained optional parameters |
+| The `testchanceentry`, `testchance` and `tce` debug commands are missing | REPOLib's command attributes were removed |
+
+It also moves the delayed half of the test command to Unity's main thread.
 
 ## How it works
 
-* `REPOPresentsCompat.Preloader.dll` (installed under `BepInEx/patchers/`) is a BepInEx 5 preloader patcher. Before plugins load, it reads `REPOPresents.dll`, rewrites it in memory and gives the rewritten copy to BepInEx's chainloader. **Nothing on disk is changed.**
-* `REPOPresentsCompat.dll` (same folder) holds the re-implemented logic. It doesn't contain any of REPOPresents' or the game's assemblies.
-* Before loading, the patcher checks that every reference resolves against your installed REPOLib and game. If anything fails, it logs why and loads the original REPOPresents unchanged, so it never makes things worse.
-* If a future REPOPresents update already works with REPOLib 4, the patcher detects that and leaves it alone.
+* `REPOPresentsCompat.Preloader.dll` runs before plugins load. It reads your `REPOPresents.dll`, points the broken references at their stand-ins **in memory**, and has BepInEx load that copy. REPOPresents' own logic runs as its author wrote it.
+* `REPOPresentsCompat.dll` holds the stand-ins: the old REPOLib and game functions, written anew on top of today's.
+* The result is checked against the REPOLib and game you have installed before it is used. If anything would still be broken, the log says what, and REPOPresents loads as it is.
+* If a later REPOPresents works by itself, nothing is changed.
 
-The log shows `[Info :REPOPresentsCompat] ... fixed N incompatibilities` when it's working.
+It works when the log shows `[Info   :REPOPresentsCompat] REPOPresents 1.3.0.0: fixed 21 incompatibilities.`
 
-## Compatibility
+## Notes
 
-* Tested offline against REPOPresents 1.3.0, REPOLib 4.5.2, BepInEx 5.4.23.5 and the R.E.P.O. build that pairs with REPOLib 4.5.2.
-* All hosts and clients should use the same set of mods.
+* Everyone in the lobby should use the same mods.
 * Don't combine it with other packs that also patch REPOPresents.
-
-## Uninstall
-
-Remove the package. Nothing was changed on disk, so the original REPOPresents is back as it was.
+* To remove it, uninstall the package. Nothing else is left behind.
 
 ## Credits
 
-REPOPresents is by dig; all gameplay content and assets belong to its author. This package is an unofficial compatibility layer and is not affiliated with dig, Zehs (REPOLib) or semiwork.
+REPOPresents and all of its content are by dig. The stand-ins follow the interface of [REPOLib](https://github.com/ZehsTeam/REPOLib) 1.x by Zehs (MIT). This is an unofficial compatibility package, not affiliated with either of them or with semiwork.

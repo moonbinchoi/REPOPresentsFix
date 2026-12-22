@@ -14,6 +14,9 @@ using UnityEngine;
 // REPOPresents is reached by reflection only, as the game would run it.
 public static class Scenario
 {
+    [System.Runtime.InteropServices.DllImport("__Internal")] static extern IntPtr mono_image_loaded(string name);
+    [System.Runtime.InteropServices.DllImport("__Internal")] static extern IntPtr mono_class_from_name(IntPtr image, string space, string name);
+
     static int failures;
     static void Check(string what, bool ok, object detail = null) { Console.WriteLine($"{(ok ? "ok  " : "FAIL")} {what} {detail}"); if (!ok) failures++; }
     static void Try(string what, Action body) { try { body(); } catch (Exception e) { Check(what, false, e is TargetInvocationException ? e.InnerException : e); } }
@@ -89,6 +92,10 @@ public static class Scenario
         Check("7 presents registered", NetworkPrefabs.Prefabs.Count == 7, string.Join(", ", NetworkPrefabs.Prefabs.Keys));
         Check("3 command names registered", string.Join(" ", commands.Select(c => c.Name).OrderBy(n => n)) == "tce testchance testchanceentry" && commands.All(c => c.IsDebug && c.IsEnabled()));
         Check("SpawnValuable is patched", Harmony.GetPatchInfo(AccessTools.Method(typeof(ValuableDirector), "SpawnValuable"))?.Owners.Contains("REPOPresents") == true);
+
+        // Unity connects a prefab's scripts to their classes by asking Mono for the assembly by name.
+        Check("Mono finds the rewritten assembly by name, as it finds one loaded from a file", mono_image_loaded("REPOLib") != IntPtr.Zero && mono_image_loaded("REPOPresents") != IntPtr.Zero
+            && mono_class_from_name(mono_image_loaded("REPOPresents"), "REPOPresents", "ValuablePresent") != IntPtr.Zero);
 
         // Compiling a method fails on any reference or IL the runtime rejects, so this covers what the scenario does not reach.
         var rejected = new List<string>();

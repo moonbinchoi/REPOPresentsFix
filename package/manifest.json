@@ -1,6 +1,6 @@
 {
   "name": "REPOPresentsCompat",
-  "version_number": "1.1.0",
+  "version_number": "1.2.0",
   "website_url": "",
   "description": "Makes REPOPresents 1.3.0 work with REPOLib 4.x and the current R.E.P.O. Contains no code from REPOPresents and changes no files.",
   "dependencies": [

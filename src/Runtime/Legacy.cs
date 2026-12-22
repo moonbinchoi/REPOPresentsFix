@@ -122,26 +122,48 @@ namespace REPOPresentsCompat.Legacy
         [HarmonyPatch(typeof(ValuableDirector), "SpawnValuable")]
         static class SpawnValuablePatch
         {
+            // The game fills a level from one coroutine, so an error let through here would leave the level loading forever.
             static bool Prefix(ref PrefabRef _valuable, ValuableVolume _volume)
             {
-                var original = Prefabs.Load(_valuable);
-                if (original == null) return true; // the game reports a missing prefab itself
+                try
+                {
+                    var original = Prefabs.Load(_valuable);
+                    if (original == null) return true; // the game reports a missing prefab itself
 
-                var chosen = original;
-                // The game no longer has a folder path to pass.
-                var keepGoing = prefix(ref chosen, _volume, null);
-                if (chosen == original) return keepGoing;
+                    var chosen = original;
+                    // The game no longer has a folder path to pass.
+                    var keepGoing = prefix(ref chosen, _volume, null);
+                    if (chosen == original) return keepGoing;
 
-                var chosenRef = Prefabs.RefOf(chosen);
-                if (chosenRef != null) _valuable = chosenRef;
-                else Prefabs.Log.LogError($"Cannot replace \"{original.name}\" with \"{(chosen == null ? "null" : chosen.name)}\": no PrefabRef is known for it.");
-                return keepGoing;
+                    var chosenRef = Prefabs.RefOf(chosen);
+                    if (chosenRef != null) _valuable = chosenRef;
+                    else Prefabs.Log.LogError($"Cannot replace \"{original.name}\" with \"{(chosen == null ? "null" : chosen.name)}\": no PrefabRef is known for it.");
+                    return keepGoing;
+                }
+                catch (Exception e)
+                {
+                    LogOnce("choosing what to spawn, so the game's own choice stays", _valuable, e);
+                    return true;
+                }
             }
 
             static void Postfix(PrefabRef _valuable)
             {
-                var prefab = Prefabs.Load(_valuable);
-                if (prefab != null) postfix(prefab);
+                try
+                {
+                    var prefab = Prefabs.Load(_valuable);
+                    if (prefab != null) postfix(prefab);
+                }
+                catch (Exception e) { LogOnce("handling what was spawned", _valuable, e); }
+            }
+
+            static readonly HashSet<string> Logged = new HashSet<string>();
+
+            // One bad entry can fail for every volume of every level.
+            static void LogOnce(string when, PrefabRef valuable, Exception e)
+            {
+                if (Logged.Add(e.GetType() + e.StackTrace))
+                    Prefabs.Log.LogError($"Error in a plugin while {when}. Valuable: \"{valuable?.PrefabName}\". The same error is not logged again.\n{e}");
             }
         }
     }

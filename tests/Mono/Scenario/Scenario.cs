@@ -150,6 +150,28 @@ public static class Scenario
         Check("debug mode turns a valuable into a present", Spawn(vanilla[ValuableVolume.Type.Medium], ValuableVolume.Type.Medium) == "Valuable Present Medium(Clone)");
         Config("EnableDebug", false);
 
+        // ---- errors in the plugin's patch must not reach the coroutine that fills the level ----
+        var log = new ErrorLog();
+        BepInEx.Logging.Logger.Listeners.Add(log);
+        void Breaks(string part, string configField)
+        {
+            var field = AccessTools.Field(P("REPOPresents.ConfigValues"), configField);
+            var value = field.GetValue(null);
+            field.SetValue(null, null); // the plugin reads this setting there, so its own code throws
+            log.Errors.Clear();
+            var spawned = new List<string>();
+            Try($"{part} throwing does not stop the spawning", () => { for (int i = 0; i < 3; i++) spawned.Add(Spawn(vanilla[ValuableVolume.Type.Big], ValuableVolume.Type.Big)); });
+            field.SetValue(null, value);
+            Check($"{part} throwing leaves the game's own valuable", spawned.Count == 3 && spawned.All(n => n == "Valuable Test Big(Clone)"), string.Join(", ", spawned));
+            Check($"{part} throwing is logged once, with where it happened", log.Errors.Count == 1 && log.Errors[0].Contains("NullReferenceException") && log.Errors[0].Contains("ValuableDirectorSpawnPatch") && log.Errors[0].Contains(part), string.Join(" || ", log.Errors));
+        }
+        Breaks("Prefix", "EnableDebug");
+        Breaks("Postfix", "EnableDebugLogs");
+        BepInEx.Logging.Logger.Listeners.Remove(log);
+        Config("EnableDebug", true);
+        Check("the patch works again once the cause is gone", Spawn(vanilla[ValuableVolume.Type.Medium], ValuableVolume.Type.Medium) == "Valuable Present Medium(Clone)");
+        Config("EnableDebug", false);
+
         // ---- opening a present ----
         var opened = UnityEngine.Object.Instantiate(Present("Valuable Present Small").Prefab, Vector3.zero, Quaternion.identity);
         World.Spawned.Clear();
@@ -197,6 +219,13 @@ public static class Scenario
         Check("test command spawns the chance present", World.Spawned.Select(g => g.name).SequenceEqual(new[] { "Valuable Present Big (Chance)(Clone)" }));
         for (int i = 0; i < 40 && continuedOn == 0; i++) { Thread.Sleep(50); pump.Run(); }
         Check("its delayed half runs on the main thread", continuedOn == mainThread, continuedOn);
+    }
+
+    sealed class ErrorLog : BepInEx.Logging.ILogListener
+    {
+        public readonly List<string> Errors = new List<string>();
+        public void LogEvent(object sender, BepInEx.Logging.LogEventArgs e) { if (e.Level == BepInEx.Logging.LogLevel.Error) Errors.Add(e.Data.ToString()); }
+        public void Dispose() { }
     }
 
     static Action BeforeDestroyObject;

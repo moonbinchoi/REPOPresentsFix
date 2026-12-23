@@ -147,7 +147,8 @@ namespace REPOPresentsFix.Preloader
                     return FindPatchAll(ins, method, standIns);
             }
             // Reads only: a write to a changed field has no stand-in and is reported as still broken.
-            if (ins.Operand is FieldReference field && ins.OpCode == OpCodes.Ldfld && IsBroken(field))
+            // A field that still resolves can have a stand-in too, where what it holds is no longer safe to use as it is.
+            if (ins.Operand is FieldReference field && ins.OpCode == OpCodes.Ldfld && IsChecked(field.DeclaringType))
                 return Find(standIns, field.DeclaringType, field.Name, new MethodReference(field.Name, field.FieldType, field.DeclaringType) { HasThis = true });
             return null;
         }

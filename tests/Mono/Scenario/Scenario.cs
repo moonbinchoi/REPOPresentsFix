@@ -181,6 +181,7 @@ public static class Scenario
         Check("opening a present leaves a valuable of the same size", World.Spawned.Select(g => g.name).SequenceEqual(new[] { "Valuable Test Small(Clone)" }), string.Join(", ", World.Spawned.Select(g => g.name)));
 
         // ---- chance outcomes ----
+        new Harmony("scenario").Patch(AccessTools.Method(typeof(PhysGrabObjectImpactDetector), "DestroyObject"), prefix: new HarmonyMethod(typeof(Scenario), nameof(OnDestroyObject)));
         var chance = UnityEngine.Object.Instantiate(Present("Valuable Present Big (Chance)").Prefab, Vector3.zero, Quaternion.identity);
         var network = AccessTools.Method(typeof(GameObject), "GetComponent", new Type[0], new[] { P("REPOPresents.ValuablePresentChanceNetwork") }).Invoke(chance, null);
         bool Roll(string outcome)
@@ -190,6 +191,33 @@ public static class Scenario
         }
         World.Spawned.Clear();
         Check("outcome: spawn random valuable", Roll("SpawnRandomValuable") && World.Spawned.Count == 1, string.Join(", ", World.Spawned.Select(g => g.name)));
+
+        // The game never takes a broken valuable off its list, and in a real game the list has held an empty slot too.
+        var worth = AccessTools.Field(typeof(ValuableObject), "dollarValueCurrent");
+        ValuableObject Listed(bool broken = false)
+        {
+            var g = UnityEngine.Object.Instantiate(vanilla[ValuableVolume.Type.Big].Prefab, Vector3.zero, Quaternion.identity);
+            var v = (ValuableObject)World.Get(g, typeof(ValuableObject));
+            worth.SetValue(v, 1000f);
+            if (broken) { World.Destroy(v); World.Destroy(g); }
+            return v;
+        }
+        foreach (var (outcome, expectedWorth) in new[] { ("DecreaseAllValuableWorthTenPercent", 900f), ("IncreaseAllValuableWorthTenPercent", 1100f), ("IncreaseAllValuableWorthTwentyPercent", 1200f) })
+        {
+            ValuableObject first = Listed(), broken = Listed(broken: true), last = Listed();
+            var list = director.valuableList = new List<ValuableObject> { first, null, broken, last };
+            Try($"outcome: {outcome} gets past empty slots", () => Check($"outcome: {outcome} gets past empty slots", Roll(outcome)));
+            Check($"outcome: {outcome} reaches every valuable left, and only those", (float)worth.GetValue(first) == expectedWorth && (float)worth.GetValue(last) == expectedWorth && (float)worth.GetValue(broken) == 1000f,
+                $"{worth.GetValue(first)}, broken {worth.GetValue(broken)}, {worth.GetValue(last)}");
+            Check($"outcome: {outcome} leaves the game's list alone", ReferenceEquals(director.valuableList, list) && list.Count == 4 && list[1] is null);
+            director.valuableList = new List<ValuableObject> { null, Listed(broken: true) };
+            Try($"outcome: {outcome} asks for another roll when nothing is left", () => Check($"outcome: {outcome} asks for another roll when nothing is left", !Roll(outcome)));
+        }
+        foreach (var outcome in new[] { "BreakRandomValuable", "IncreaseValuableWorth" })
+        {
+            director.valuableList = new List<ValuableObject> { null, Listed(broken: true), Listed() };
+            Try($"outcome: {outcome} always picks a valuable that is left", () => Check($"outcome: {outcome} always picks a valuable that is left", Enumerable.Range(0, 20).All(_ => Roll(outcome))));
+        }
 
         var enemies = EnemyDirector.instance = New<EnemyDirector>("Enemy Director");
         EnemySetup Enemy(string setupName, string enemyName)
@@ -214,9 +242,7 @@ public static class Scenario
         ChatManager.instance = (ChatManager)Activator.CreateInstance(typeof(ChatManager), true);
         World.Spawned.Clear();
         int continuedOn = 0;
-        var harmony = new Harmony("scenario");
         BeforeDestroyObject = () => continuedOn = Thread.CurrentThread.ManagedThreadId;
-        harmony.Patch(AccessTools.Method(typeof(PhysGrabObjectImpactDetector), "DestroyObject"), prefix: new HarmonyMethod(typeof(Scenario), nameof(OnDestroyObject)));
         commands.Single(c => c.Name == "tce").Execute(false, new[] { "heal", "roller" });
         Check("test command spawns the chance present", World.Spawned.Select(g => g.name).SequenceEqual(new[] { "Valuable Present Big (Chance)(Clone)" }));
         for (int i = 0; i < 40 && continuedOn == 0; i++) { Thread.Sleep(50); pump.Run(); }
@@ -231,7 +257,7 @@ public static class Scenario
     }
 
     static Action BeforeDestroyObject;
-    static bool OnDestroyObject() { BeforeDestroyObject(); return false; }
+    static bool OnDestroyObject() { BeforeDestroyObject?.Invoke(); return false; }
 
     sealed class Pump : SynchronizationContext
     {

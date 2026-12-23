@@ -106,6 +106,13 @@ namespace REPOPresentsFix.Legacy
     /// </summary>
     public static class Game_ValuableDirector
     {
+        /// <summary>
+        /// The valuables still in the level. The game's own list keeps broken ones and can hold empty slots; the game checks
+        /// every entry it reads, and a plugin that doesn't stops at the first empty one. A copy, so the game's list stays as it is.
+        /// </summary>
+        public static List<ValuableObject> valuableList(ValuableDirector director) =>
+            director.valuableList?.Where(valuable => valuable != null).ToList();
+
         delegate bool LegacyPrefix(ref GameObject _valuable, ValuableVolume _volume, string _path);
         delegate void LegacyPostfix(GameObject _valuable);
 

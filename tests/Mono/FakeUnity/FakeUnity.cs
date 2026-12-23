@@ -152,6 +152,12 @@ namespace FakeUnity
         public static Coroutine StartCoroutine(MonoBehaviour m, IEnumerator routine) { while (routine.MoveNext()) { } return null; }
     }
 
+    public static class UnityEngine_Mathf
+    {
+        public static float Round(float f) => (float)Math.Round(f);
+        public static float Max(float a, float b) => Math.Max(a, b);
+    }
+
     public static class UnityEngine_Random
     {
         public static int Range(int min, int max) => World.Random.Next(min, max);

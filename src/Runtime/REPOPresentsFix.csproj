@@ -3,6 +3,7 @@
     <TargetFramework>netstandard2.1</TargetFramework>
     <AssemblyName>REPOPresentsFix</AssemblyName>
     <LangVersion>latest</LangVersion>
+    <Authors>moonbinchoi</Authors>
     <DebugType>none</DebugType>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <Refs Condition="'$(Refs)' == ''">$(MSBuildThisFileDirectory)../../refs</Refs>

@@ -1,9 +1,9 @@
 # REPOPresentsFix
 
-BepInEx 5 patcher that lets REPOPresents 1.3.0 run on REPOLib 4.x and the current R.E.P.O. What it does for players is in [package/README.md](package/README.md).
+BepInEx 5 patcher that lets REPOPresents 1.3.0 run on REPOLib 4.x and the current R.E.P.O. By moonbinchoi. What it does for players is in [package/README.md](package/README.md), and what changed in each version in [package/CHANGELOG.md](package/CHANGELOG.md).
 
 - `src/Preloader`: `Patcher.cs` feeds BepInEx the rewritten plugin, `Rewriter.cs` does the rewriting (Mono.Cecil only).
-- `src/Runtime`: `Legacy.cs`, the stand-ins for the old REPOLib and game functions.
+- `src/Runtime`: `Legacy.cs`, the stand-ins for the old REPOLib and game functions, and for the game's valuable list.
 - `tests/Offline`: runs the rewrite and checks that the built DLLs hold nothing of REPOPresents.
 - `tests/Mono`: starts the real BepInEx on a throwaway profile with a stand-in Unity and plays through a level.
 

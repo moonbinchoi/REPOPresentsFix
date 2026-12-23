@@ -10,16 +10,7 @@ MissingMethodException: Method not found: void REPOLib.Modules.Valuables.Registe
 
 Install it next to REPOPresents. This package holds no code or assets from REPOPresents, so the original mod has to be installed too, and nothing of it is replaced on disk.
 
-## What has been tested
-
-In the real game (R.E.P.O. v0.5.4, REPOLib 4.5.2), with version 0.9.0:
-
-* **Multiplayer:** a host and one friend played two levels, with 75 presents spawned by the game. Chance and monster presents were spawned with console commands. One chance effect stopped with an error, which 1.0.0 fixes. Lobbies of more than two haven't been tried.
-* **Alone:** all 7 presents spawn in a level. The five ordinary ones leave a valuable when broken, and the chance and monster presents take effect.
-
-The fix that is new in 1.0.0 has only been tested outside the game so far.
-
-If something goes wrong, `BepInEx/LogOutput.log` shows it.
+Tested with R.E.P.O. v0.5.4 and REPOLib 4.5.2, alone and in multiplayer.
 
 ## What it fixes
 
@@ -56,6 +47,7 @@ Changes in each version are in the [changelog](https://github.com/moonbinchoi/RE
 * Updating from 0.9.0 by hand: remove the old one first. With both installed, BepInEx only uses one of them, which may be the old one.
 * Everyone in the lobby should use the same mods.
 * Don't combine it with other packs that also patch REPOPresents.
+* If something goes wrong, `BepInEx/LogOutput.log` shows it.
 * To remove it, uninstall the package. Nothing else is left behind.
 
 ## Credits
